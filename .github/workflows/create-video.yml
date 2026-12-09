@@ -1,0 +1,57 @@
+name: Create and upload video
+on:
+  workflow_dispatch:
+    inputs:
+      format:
+        description: Video format
+        required: true
+        type: choice
+        options: [long, short]
+        default: long
+  schedule:
+    - cron: "0 21 * * 1"
+    - cron: "0 21 * * 3"
+    - cron: "0 21 * * 5"
+permissions:
+  contents: read
+concurrency:
+  group: misterio-video-pipeline
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Select format
+        id: fmt
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "format=${{ inputs.format }}" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ github.event.schedule }}" == "0 21 * * 3" ]]; then
+            echo "format=short" >> "$GITHUB_OUTPUT"
+          else
+            echo "format=long" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Generate and upload
+        env:
+          VIDEO_FORMAT: ${{ steps.fmt.outputs.format }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          ELEVENLABS_VOICE_ID: ${{ secrets.ELEVENLABS_VOICE_ID }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY_STATUS: private
+        run: python create_video.py
